@@ -91,20 +91,30 @@ Intake → Validar → Clasificar (LLM mock) → [Revisión humana: Signal | tim
 🎯 Modelar el caso (ICSR) y sus reglas de negocio con tests rápidos.
 📚 Structs, errores tipados, tests en tabla. La lógica de negocio va FUERA de los workflows.
 
-- [ ] `domain.Caso` con: `ID`, `Fuente` (email, formulario, literatura), `Paciente` (edad, sexo; anonimizados), `Medicamento`, `Reaccion`, `FechaRecepcion`, `Severidad`, `Estado`
-- [ ] `domain.Severidad` (enum): `Grave`, `NoGrave`, `Desconocida`
-- [ ] `domain.Estado` (enum): `Recibido`, `Validado`, `Clasificado`, `EnRevision`, `Aprobado`, `Rechazado`, `Enviado`, `Confirmado`, `Escalado`, `Fallido`
-- [ ] `Caso.Validar() error` con errores tipados (`ErrCampoFaltante`, `ErrEdadInvalida`, etc.)
-- [ ] `Caso.PlazoRegulatorio() time.Duration`: 7 días si `Grave`, 15 si `NoGrave`
-- [ ] `Caso.FechaLimite(inicio time.Time) time.Time`
-- [ ] Máquina de estados: `Estado.PuedePasarA(otro) bool` (transiciones válidas)
+**El negocio en una línea:** un *ICSR* es el reporte de UN paciente con una sospecha de reacción adversa a un medicamento. Un caso solo es **válido** si tiene los **4 datos mínimos**: notificante, paciente, medicamento sospechoso y reacción adversa. Si falta uno, es incompleto y hay que pedir más información. El **día cero** (fecha de recepción) es cuando llega el caso con esos 4 datos, y de ahí corre el plazo para reportarlo.
+
+- **Notificante (reporter):** quien AVISA del caso (médico, farmacéutico, paciente, familiar, autor de un artículo). No es el paciente (aunque puede serlo) y no es la `Fuente`: la fuente es el canal por el que llegó (email, formulario, literatura). Se guarda su identificación, porque hay que poder volver a contactarlo.
+- **Paciente:** se identifica por edad, sexo o iniciales; **no se guarda el nombre completo**.
+- **Grave:** la reacción causó muerte, riesgo de muerte, hospitalización, discapacidad, anomalía congénita u otro evento médicamente importante.
+
+> Nota: los nombres del modelo pueden ir en inglés (`Case`, `Reporter`, `Severity`...) o en español. Elige uno y sé consistente. Abajo uso español.
+
+- [ ] `domain.Caso` con: `ID`, `Fuente` (email, formulario, literatura), `Notificante` (nombre/contacto y calificación: médico, paciente, farmacéutico...), `Paciente` (edad, sexo, iniciales; **sin nombre completo**), `Medicamento`, `Reaccion`, `FechaRecepcion`, `Severidad`, `Estado`
+- [ ] Usar los tipos propios en los campos (`Severidad Severidad`, `Estado Estado`), no `string`, y definir etiquetas `json:"..."` (los casos viajan por Temporal en JSON)
+- [ ] `domain.Severidad` (enum con constantes string): `Grave`, `NoGrave`, `Desconocida`
+- [ ] `domain.Estado` (enum con constantes string): `Recibido`, `Validado`, `Clasificado`, `EnRevision`, `Aprobado`, `Rechazado`, `Enviado`, `Confirmado`, `Escalado`, `Fallido`
+- [ ] Un método `Valida()` por enum (Go no impide `Severidad("volando")`)
+- [ ] `Caso.Validar() error` con errores tipados: `ErrFaltaNotificante`, `ErrFaltaPaciente`, `ErrFaltaMedicamento`, `ErrFaltaReaccion` (los 4 datos mínimos), más `ErrEdadInvalida`, etc.
+- [ ] `Caso.PlazoRegulatorio() time.Duration`: **valores de PRÁCTICA, no la regla real**: 7 días si `Grave`, 15 si `NoGrave`. (En la realidad los graves suelen ser 15 días calendario y los no graves plazos más largos, p. ej. 90 en la UE; los 7 días aplican a casos mortales o de riesgo de muerte en ensayos clínicos. Varía por país.)
+- [ ] `Caso.FechaLimite(inicio time.Time) time.Time` (el inicio es el día cero)
+- [ ] Máquina de estados: `Estado.PuedePasarA(otro) bool` (transiciones válidas, p. ej. con un `map[Estado][]Estado`)
 - [ ] 5 casos JSON en `testdata/` (grave, no grave, incompleto, edad inválida, duplicado)
 
-🧪 Tests (tabla, con las 4 categorías)
-- [ ] Positivo: caso completo valida; grave → 7 días; no grave → 15 días
-- [ ] Negativo: falta medicamento, falta reacción, edad negativa, fuente desconocida
+🧪 Tests (tabla, con las 4 categorías; cada nombre explica la regla de negocio)
+- [ ] Positivo: caso con los 4 datos mínimos valida; grave → 7 días; no grave → 15 días (valores de práctica)
+- [ ] Negativo: **falta el notificante → no es un caso válido**; falta el paciente; falta el medicamento; falta la reacción; edad negativa; fuente desconocida
 - [ ] Frontera: edad 0 y 120 válidas, 121 inválida; fecha de recepción = ahora; plazo cruzando fin de mes
-- [ ] Destructivo: JSON malformado, campos nulos, strings gigantes, transiciones de estado ilegales (`Enviado → Recibido`)
+- [ ] Destructivo: JSON malformado, campos nulos, strings gigantes, `Severidad("volando")` y `Estado("volando")` inválidos, transiciones de estado ilegales (`Enviado → Recibido`)
 - [ ] `go test -cover ./internal/domain/...` >= 90%
 
 🏁 Salida: el dominio funciona sin importar el SDK de Temporal.
