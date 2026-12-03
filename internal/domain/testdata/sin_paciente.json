@@ -1,0 +1,11 @@
+{
+  "ID": "case-005",
+  "Patient": { "Initials": "", "Age": 0, "Gender": "" },
+  "Notifier": { "Name": "Dr. Mora", "Contact": "mora@clinica.example", "Role": "doctor" },
+  "Source": "email",
+  "Drug": "Medicamento Z",
+  "Reaction": "nauseas",
+  "DateReceived": "2026-12-03T08:00:00Z",
+  "Severity": "non_serious",
+  "State": "received"
+}

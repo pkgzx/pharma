@@ -1,0 +1,11 @@
+{
+  "ID": "case-001",
+  "Patient": { "Initials": "AB", "Age": 54, "Gender": "F" },
+  "Notifier": { "Name": "Dra. Ruiz", "Contact": "ruiz@hospital.example", "Role": "doctor" },
+  "Source": "email",
+  "Drug": "Medicamento X",
+  "Reaction": "sarpullido severo con hospitalizacion",
+  "DateReceived": "2026-12-01T09:00:00Z",
+  "Severity": "serious",
+  "State": "received"
+}

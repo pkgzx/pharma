@@ -1,0 +1,11 @@
+{
+  "ID": "case-013",
+  "Patient": { "Initials": "AB", "Age": 54, "Gender": "F" },
+  "Notifier": { "Name": "Hospital Central", "Contact": "farmacovigilancia@hospital.example", "Role": "doctor" },
+  "Source": "form",
+  "Drug": "Medicamento X",
+  "Reaction": "sarpullido severo con hospitalizacion",
+  "DateReceived": "2026-12-03T16:00:00Z",
+  "Severity": "serious",
+  "State": "received"
+}

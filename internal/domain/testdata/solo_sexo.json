@@ -1,0 +1,11 @@
+{
+  "ID": "case-006",
+  "Patient": { "Initials": "", "Age": 0, "Gender": "F" },
+  "Notifier": { "Name": "Dra. Ruiz", "Contact": "ruiz@hospital.example", "Role": "doctor" },
+  "Source": "email",
+  "Drug": "Medicamento X",
+  "Reaction": "urticaria",
+  "DateReceived": "2026-12-04T10:00:00Z",
+  "Severity": "non_serious",
+  "State": "received"
+}

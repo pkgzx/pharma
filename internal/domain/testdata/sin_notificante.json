@@ -1,0 +1,10 @@
+{
+  "ID": "case-004",
+  "Patient": { "Initials": "GH", "Age": 62, "Gender": "M" },
+  "Source": "email",
+  "Drug": "Medicamento X",
+  "Reaction": "mareo",
+  "DateReceived": "2026-12-03T08:00:00Z",
+  "Severity": "non_serious",
+  "State": "received"
+}

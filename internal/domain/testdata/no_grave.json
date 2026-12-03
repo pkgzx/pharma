@@ -1,0 +1,11 @@
+{
+  "ID": "case-002",
+  "Patient": { "Initials": "CD", "Age": 31, "Gender": "M" },
+  "Notifier": { "Name": "Luis Prado", "Contact": "+57 300 000 0000", "Role": "patient" },
+  "Source": "form",
+  "Drug": "Medicamento Y",
+  "Reaction": "dolor de cabeza leve",
+  "DateReceived": "2026-12-02T14:30:00Z",
+  "Severity": "non_serious",
+  "State": "received"
+}
