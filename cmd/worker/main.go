@@ -4,6 +4,7 @@ import (
 	"log"
 
 	"github.com/pkgzx/pharma/internal/activities"
+	"github.com/pkgzx/pharma/internal/mocks"
 	"github.com/pkgzx/pharma/internal/share"
 	"github.com/pkgzx/pharma/internal/workflows"
 	"go.temporal.io/sdk/client"
@@ -24,6 +25,9 @@ func main(){
 
 	worker_greeting.RegisterWorkflow(workflows.GreetingWorkflow)
 	worker_greeting.RegisterActivity(activities.Greeting)
+	worker_greeting.RegisterActivity(&activities.CaseActivities{
+		Classifier: mocks.KeywordClassifier{},
+	})
 
 	err = worker_greeting.Run(worker.InterruptCh())
 

@@ -126,6 +126,8 @@ Intake → Validar → Clasificar (LLM mock) → [Revisión humana: Signal | tim
 🎯 Activities que fallan de forma realista y se recuperan solas.
 📚 `RetryPolicy`, errores reintentables vs no reintentables, timeouts, heartbeats, idempotencia.
 
+**Núcleo y extras:** los pasos 3.1 a 3.6 son el camino principal. Los extras (A, B, C) son opcionales: puedes hacerlos después, o saltarlos y volver cuando quieras.
+
 **Cómo ir:** un paso a la vez. Cada paso termina con su test en verde (`go test -race ./...`) y, si puedes, un commit, antes de pasar al siguiente. No saltes pasos: cada uno usa lo del anterior.
 
 **Idea clave:** una activity es lo que toca el mundo exterior, y por eso falla. `ClassifyCase` falla por razones *pasajeras* (el LLM se cae un momento → se reintenta). `ValidateCase` falla por razones *permanentes* (el caso está mal armado → reintentar no sirve). Temporal reintenta todo por defecto: tu trabajo es decirle cuándo NO.
@@ -188,6 +190,7 @@ Intake → Validar → Clasificar (LLM mock) → [Revisión humana: Signal | tim
 - [ ] Un workflow mínimo `ClassifyCaseWorkflow(ctx, c domain.Case) (domain.Severity, error)` que solo llama a `ClassifyCase` (en la fase 4 lo reemplaza el pipeline completo)
 - [ ] `ActivityOptions` con `StartToCloseTimeout` y una `RetryPolicy` explícita (p. ej. 5 intentos, 1 s inicial, coeficiente 2)
 - [ ] Devolver el error original envuelto con `%w`, no uno nuevo que lo oculte
+- [ ] Verlo en la UI: levanta `make dev` y `make worker` con el modo flaky, inicia el workflow en `localhost:8080` y anota en `notas.md` cuántos intentos viste y cuánto esperó entre cada uno
 
 🧪 Test (activity mockeada en el entorno de pruebas)
 - [ ] Positivo: falla `MaximumAttempts - 1` veces y el workflow termina bien
@@ -195,7 +198,7 @@ Intake → Validar → Clasificar (LLM mock) → [Revisión humana: Signal | tim
 - [ ] Frontera: éxito justo en el último intento; contar los intentos con `AssertActivityNumberOfCalls`
 - [ ] Mutación: cambia `MaximumAttempts` de 5 a 3 y confirma que un test falla
 
-🏁 Listo cuando: puedes leer en el log de un test los intentos y las esperas (1, 2, 4, 8 s) y explicar de dónde salen.
+🏁 Listo cuando: lo que ves en el log de un test y en la UI coincide (intentos y esperas de 1, 2, 4, 8 s) y puedes explicar de dónde salen.
 
 ### Paso 3.5: `ValidateCase`, la activity que NO se reintenta
 
@@ -231,7 +234,17 @@ Intake → Validar → Clasificar (LLM mock) → [Revisión humana: Signal | tim
 
 🏁 Listo cuando: sabes explicar `StartToClose`, `ScheduleToClose` y `ScheduleToStart` con un ejemplo cotidiano.
 
-### Paso 3.7: casos destructivos de la activity
+---
+
+🏁 **Salida de la fase 3 (núcleo):** `go test -race -cover ./...` en verde, cada paso anotado en `notas.md`, y sabes explicar la diferencia entre `StartToClose`, `ScheduleToClose` y `ScheduleToStart`.
+
+---
+
+## Extras de la fase 3 (opcionales)
+
+No bloquean la fase 4. Hazlos cuando quieras profundizar.
+
+### Extra A: casos destructivos de la activity
 
 🎯 Ver qué pasa cuando la activity se comporta muy mal.
 
@@ -246,7 +259,7 @@ Intake → Validar → Clasificar (LLM mock) → [Revisión humana: Signal | tim
 
 🏁 Listo cuando: ningún comportamiento raro te sorprende y está anotado en `notas.md`.
 
-### Paso 3.8: idempotencia
+### Extra B: idempotencia
 
 🎯 Una activity puede ejecutarse dos veces y no debe causar daño.
 📚 Idempotencia, por qué Temporal puede repetir una activity (reintento, worker caído justo antes de confirmar).
@@ -259,7 +272,7 @@ Intake → Validar → Clasificar (LLM mock) → [Revisión humana: Signal | tim
 
 🏁 Listo cuando: puedes dar un ejemplo de activity idempotente y otro que no lo sea.
 
-### Paso 3.9 (opcional, avanzado): heartbeat
+### Extra C (avanzado): heartbeat
 
 🎯 Activities largas que avisan "sigo viva".
 📚 `activity.RecordHeartbeat`, `HeartbeatTimeout`, reanudar desde el último latido.
@@ -273,20 +286,6 @@ Intake → Validar → Clasificar (LLM mock) → [Revisión humana: Signal | tim
 - [ ] Negativo: activity que deja de emitir latidos falla por `HeartbeatTimeout`
 
 🏁 Listo cuando: puedes explicar cuándo hace falta un heartbeat y cuándo no.
-
-### Paso 3.10: verlo en la UI
-
-🎯 Ver con tus ojos lo que probaste en los tests.
-
-- [ ] Levantar `make dev` y `make worker` con el modo flaky
-- [ ] Iniciar `ClassifyCaseWorkflow` y abrir el workflow en la UI (`localhost:8080`)
-- [ ] Anotar en `notas.md`: cuántos intentos viste, cuánto esperó entre cada uno y cómo se ve un error no reintentable
-
-🏁 Listo cuando: lo que ves en la UI coincide con lo que predecían tus tests.
-
----
-
-🏁 **Salida de la fase 3:** `go test -race -cover ./...` en verde, cada paso anotado en `notas.md`, y sabes explicar la diferencia entre `StartToClose`, `ScheduleToClose` y `ScheduleToStart`.
 
 ---
 
