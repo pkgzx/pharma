@@ -25,7 +25,7 @@ const (
 // Rejected, Confirmed, Failed → (finales)
 
 
-var posibleStatusChanges = map[State][]State{
+var transitionsState = map[State][]State{
 	Received: {Validated, Failed},
 	Validated: {Classified, Failed},
 	Classified: {InReview, Failed},
