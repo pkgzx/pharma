@@ -1,4 +1,4 @@
-.PHONY: dev worker test cover lint build clean
+.PHONY: dev worker test cover lint build clean starter
 
 dev: ## Server in develop environment
 	temporal server start-dev  --ui-port 8080 --db-filename phama.db
@@ -8,6 +8,9 @@ worker: ## Run a worker
 
 test: ## Test with race detector
 	go test -race ./...
+
+starter: ## Run starter
+	go run ./cmd/starter
 
 cover: ## Cover with HTML report
 	go test -coverprofile=coverage.out ./...
