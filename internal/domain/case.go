@@ -17,7 +17,7 @@ type Case struct {
 }
 
 type Patient struct {
-	Name string
+	Initials string
 	Age int
 	Gender string
 }
