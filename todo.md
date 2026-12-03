@@ -100,7 +100,7 @@ Intake → Validar → Clasificar (LLM mock) → [Revisión humana: Signal | tim
 > Nota: los nombres del modelo pueden ir en inglés (`Case`, `Reporter`, `Severity`...) o en español. Elige uno y sé consistente. Abajo uso español.
 
 - [ ] `domain.Caso` con: `ID`, `Fuente` (email, formulario, literatura), `Notificante` (nombre/contacto y calificación: médico, paciente, farmacéutico...), `Paciente` (edad, sexo, iniciales; **sin nombre completo**), `Medicamento`, `Reaccion`, `FechaRecepcion`, `Severidad`, `Estado`
-- [ ] Usar los tipos propios en los campos (`Severidad Severidad`, `Estado Estado`), no `string`, y definir etiquetas `json:"..."` (los casos viajan por Temporal en JSON)
+- [x] Usar los tipos propios en los campos (`Severidad Severidad`, `Estado Estado`), no `string`
 - [ ] `domain.Severidad` (enum con constantes string): `Grave`, `NoGrave`, `Desconocida`
 - [ ] `domain.Estado` (enum con constantes string): `Recibido`, `Validado`, `Clasificado`, `EnRevision`, `Aprobado`, `Rechazado`, `Enviado`, `Confirmado`, `Escalado`, `Fallido`
 - [ ] Un método `Valida()` por enum (Go no impide `Severidad("volando")`)
@@ -338,6 +338,7 @@ Intake → Validar → Clasificar (LLM mock) → [Revisión humana: Signal | tim
   - [ ] `GET /casos/{id}` → query de estado
   - [ ] `POST /casos/{id}/revision` → signal de revisión
   - [ ] `POST /casos/{id}/cancelar` → signal de cancelación
+- [ ] Definir etiquetas `json:"..."` en `Caso`, `Paciente`, `Notificante` y demás structs que cruzan la API (nombres en `snake_case`, p. ej. `json:"date_received"`). Sin etiquetas funciona igual, pero los campos salen con el nombre del struct (`"DateReceived"`)
 - [ ] Validación de entrada y códigos HTTP correctos (400, 404, 409 si ya existe)
 - [ ] Autenticación simple por token (conceptual: quién puede aprobar)
 - [ ] `Dockerfile` del worker y `docker-compose.yml` con servidor Temporal + worker + api
