@@ -17,8 +17,8 @@ var (
 )
 
 const (
-	day = time.Hour * 24
-	SeriousReportDeadline = day * 7
+	day                      = time.Hour * 24
+	SeriousReportDeadline    = day * 7
 	NonSeriousReportDeadline = day * 15
 )
 
@@ -86,7 +86,13 @@ func (c Case) RegulatoryDeadline() (time.Duration, error) {
 	}
 }
 
+// DueTime devuelve el último momento para reportar el caso: el día cero
+// (DateReceived) más el plazo según la severidad.
 func (c Case) DueTime() (time.Time, error) {
+	if c.DateReceived.IsZero() {
+		return time.Time{}, ErrMissingDateReceived
+	}
+
 	window, err := c.RegulatoryDeadline()
 	if err != nil {
 		return time.Time{}, err

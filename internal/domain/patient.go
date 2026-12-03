@@ -11,15 +11,14 @@ const (
 )
 
 var (
-	ErrInvalidAge = errors.New("Age out of range")
+	ErrInvalidAge             = errors.New("Age out of range")
 	ErrPatientNotIdentifiable = errors.New("Patient needs at least age, gender or initial")
 )
 
-
 type Patient struct {
 	Initials string
-	Age int
-	Gender string
+	Age      int
+	Gender   string
 }
 
 func (p Patient) Validate() error {
@@ -27,9 +26,9 @@ func (p Patient) Validate() error {
 		return fmt.Errorf("%w: %d", ErrInvalidAge, p.Age)
 	}
 
-	if strings.TrimSpace(p.Initials) == "" &&  strings.TrimSpace(p.Gender) == "" && p.Age == 0 {
-		return  ErrPatientNotIdentifiable
+	if strings.TrimSpace(p.Initials) == "" && strings.TrimSpace(p.Gender) == "" && p.Age == 0 {
+		return ErrPatientNotIdentifiable
 	}
 
-	return  nil
+	return nil
 }

@@ -1,0 +1,4 @@
+{
+  "ID": "case-015",
+  "Patient": { "Initials": "AB", "Age": 54, "Gender": "F"
+  "Drug": "Medicamento X",
