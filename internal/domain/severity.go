@@ -3,7 +3,7 @@ package domain
 type Severity string
 
 const (
-	Serius Severity = "serius"
-	NoSerius Severity = "no_serius"
+	Serious Severity = "serious"
+	NonSerious Severity = "non_serious"
 	UNKNOWN Severity = "unknown"
 )
