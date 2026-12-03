@@ -1,5 +1,7 @@
 package domain
 
+import "slices"
+
 type State string
 
 const (
@@ -46,4 +48,9 @@ func (s State) Valid() bool {
 		return true
 	}
 	return false
+}
+
+
+func (s State) CanTransitionTo(target State) bool {
+	return slices.Contains(transitionsState[s], target)
 }
