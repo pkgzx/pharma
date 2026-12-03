@@ -13,7 +13,7 @@ type Case struct {
 	Reaction string
 	DateReceived time.Time
 	Severity Severity
-	State string
+	State State
 }
 
 type Patient struct {
