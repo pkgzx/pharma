@@ -126,24 +126,167 @@ Intake → Validar → Clasificar (LLM mock) → [Revisión humana: Signal | tim
 🎯 Activities que fallan de forma realista y se recuperan solas.
 📚 `RetryPolicy`, errores reintentables vs no reintentables, timeouts, heartbeats, idempotencia.
 
-- [ ] `mocks.LLM`: interfaz `Clasificador` con implementación falsa que devuelve severidad por palabras clave
-- [ ] Modo "flaky": falla las primeras N llamadas (configurable por env o struct) y luego responde
-- [ ] Modo "lento": tarda más que el timeout
-- [ ] Activity `ClasificarCaso(ctx, caso) (Severidad, error)` con inyección del clasificador (struct con dependencias, no globales)
-- [ ] Activity `ValidarCaso`: devuelve `temporal.NewNonRetryableApplicationError` si el caso es inválido
-- [ ] Configurar `RetryPolicy`: `InitialInterval`, `BackoffCoefficient`, `MaximumInterval`, `MaximumAttempts`, `NonRetryableErrorTypes`
-- [ ] Configurar `StartToCloseTimeout` y `ScheduleToCloseTimeout` con valores justificados (anotar el porqué)
-- [ ] Heartbeat en una activity larga (p. ej. "procesar adjunto grande") y `HeartbeatTimeout`
-- [ ] Observar en la UI los intentos y el backoff de la activity flaky
+**Cómo ir:** un paso a la vez. Cada paso termina con su test en verde (`go test -race ./...`) y, si puedes, un commit, antes de pasar al siguiente. No saltes pasos: cada uno usa lo del anterior.
 
-🧪 Tests
-- [ ] Positivo: clasificación grave y no grave
-- [ ] Negativo: caso inválido NO se reintenta (verificar 1 intento)
-- [ ] Frontera: falla exactamente `MaximumAttempts - 1` veces y aún tiene éxito; falla `MaximumAttempts` veces y el workflow falla
-- [ ] Destructivo: timeout de activity, panic dentro de la activity, contexto cancelado
-- [ ] La activity es **idempotente**: llamarla dos veces con el mismo caso da el mismo resultado
+**Idea clave:** una activity es lo que toca el mundo exterior, y por eso falla. `ClassifyCase` falla por razones *pasajeras* (el LLM se cae un momento → se reintenta). `ValidateCase` falla por razones *permanentes* (el caso está mal armado → reintentar no sirve). Temporal reintenta todo por defecto: tu trabajo es decirle cuándo NO.
 
-🏁 Salida: sabes explicar la diferencia entre `StartToClose`, `ScheduleToClose` y `ScheduleToStart`.
+> Nombres en inglés para ser consistente con `domain` (`Classifier`, `ClassifyCase`...).
+
+### Paso 3.1: el clasificador falso (Go puro, sin Temporal)
+
+🎯 Una interfaz y una implementación falsa que clasifica por palabras clave.
+📚 Interfaces en Go, inyección de dependencias.
+
+- [ ] Interfaz `Classifier` con `Classify(ctx context.Context, c domain.Case) (domain.Severity, error)` (defínela donde se usa, en `activities`)
+- [ ] `mocks.KeywordClassifier` (en `internal/mocks/`): `Serious` si la reacción menciona palabras como "hospital", "muerte", "fallec", "riesgo"; si no, `NonSerious`
+- [ ] Decidir qué devuelve si la reacción está vacía (¿`Unknown`? ¿error?) y anotarlo en `notas.md`
+
+🧪 Test
+- [ ] Positivo: "hospitalización" → grave; "dolor leve" → no grave
+- [ ] Frontera: mayúsculas/minúsculas distintas; reacción vacía
+- [ ] Destructivo: reacción gigante; contexto ya cancelado
+
+🏁 Listo cuando: el clasificador funciona y se prueba sin tocar Temporal.
+
+### Paso 3.2: la activity `ClassifyCase`
+
+🎯 Primera activity con dependencias.
+📚 Struct de activities, registro de un struct en el worker, `TestActivityEnvironment`.
+
+- [ ] `type Activities struct { Classifier Classifier }` (en `internal/activities/`)
+- [ ] Método `(a *Activities) ClassifyCase(ctx, c domain.Case) (domain.Severity, error)` que delega en el clasificador
+- [ ] Registrar `&Activities{Classifier: ...}` en `cmd/worker` con `w.RegisterActivity(...)`
+- [ ] Dejar `Greeting` como está (no la borres todavía)
+
+🧪 Test
+- [ ] Positivo: con `TestActivityEnvironment`, un caso grave devuelve `Serious` y uno leve `NonSerious`
+- [ ] Negativo: si el clasificador devuelve error, la activity lo propaga
+
+🏁 Listo cuando: puedes explicar por qué la activity es un método de un struct y no una función suelta.
+
+### Paso 3.3: el modo "flaky" del mock
+
+🎯 Un clasificador que falla las primeras N veces y luego responde.
+📚 Estado en un mock, contador seguro para concurrencia (`sync/atomic` o `sync.Mutex`).
+
+- [ ] `mocks.FlakyClassifier`: envuelve a otro clasificador y falla las primeras `FailTimes` llamadas con un error (p. ej. "service unavailable")
+- [ ] Un método para saber cuántas veces se llamó (`Calls()`)
+- [ ] Correr con `-race` para confirmar que el contador es seguro
+
+🧪 Test (Go puro)
+- [ ] Positivo: con `FailTimes = 2`, las llamadas 1 y 2 fallan y la 3 funciona
+- [ ] Frontera: `FailTimes = 0` nunca falla
+- [ ] Destructivo: varias goroutines llamando a la vez, el contador queda exacto
+
+🏁 Listo cuando: el mock es predecible y pasa con `-race`.
+
+### Paso 3.4: política de reintentos en un workflow mínimo
+
+🎯 Ver cómo Temporal reintenta la activity que falla.
+📚 `RetryPolicy` (`InitialInterval`, `BackoffCoefficient`, `MaximumInterval`, `MaximumAttempts`), `AssertActivityNumberOfCalls`.
+
+- [ ] Un workflow mínimo `ClassifyCaseWorkflow(ctx, c domain.Case) (domain.Severity, error)` que solo llama a `ClassifyCase` (en la fase 4 lo reemplaza el pipeline completo)
+- [ ] `ActivityOptions` con `StartToCloseTimeout` y una `RetryPolicy` explícita (p. ej. 5 intentos, 1 s inicial, coeficiente 2)
+- [ ] Devolver el error original envuelto con `%w`, no uno nuevo que lo oculte
+
+🧪 Test (activity mockeada en el entorno de pruebas)
+- [ ] Positivo: falla `MaximumAttempts - 1` veces y el workflow termina bien
+- [ ] Negativo: falla `MaximumAttempts` veces y el workflow termina con error (verifica con `GetWorkflowError`, no con `IsWorkflowCompleted`)
+- [ ] Frontera: éxito justo en el último intento; contar los intentos con `AssertActivityNumberOfCalls`
+- [ ] Mutación: cambia `MaximumAttempts` de 5 a 3 y confirma que un test falla
+
+🏁 Listo cuando: puedes leer en el log de un test los intentos y las esperas (1, 2, 4, 8 s) y explicar de dónde salen.
+
+### Paso 3.5: `ValidateCase`, la activity que NO se reintenta
+
+🎯 Un error permanente no debe reintentarse.
+📚 `temporal.NewNonRetryableApplicationError`, `NonRetryableErrorTypes`, `errors.As` con `*temporal.ApplicationError`.
+
+- [ ] Activity `ValidateCase(ctx, c domain.Case) error` que usa tu `Case.Validate()` de la fase 2
+- [ ] Si el caso es inválido, devolver un error **no reintentable** (conserva el mensaje con los problemas del caso)
+- [ ] Comprobar con `errors.As` que el error es un `*temporal.ApplicationError` y que `NonRetryable()` es `true`
+
+🧪 Test
+- [ ] Positivo: caso válido (`testdata/grave.json`) pasa sin error
+- [ ] Negativo: caso inválido (`testdata/sin_notificante.json`) falla y la activity se llama **una sola vez**, aunque la política permita 5 intentos
+- [ ] Destructivo: caso vacío (`campos_nulos.json`): falla una vez con el mensaje completo
+- [ ] Contraste: el mismo test con un error normal sí reintenta (compara los dos comportamientos)
+
+🏁 Listo cuando: puedes explicar por qué reintentar un caso sin medicamento no sirve de nada.
+
+### Paso 3.6: los timeouts
+
+🎯 Que una activity colgada no bloquee todo.
+📚 `StartToCloseTimeout`, `ScheduleToCloseTimeout`, `ScheduleToStartTimeout`.
+
+- [ ] Modo "lento" en el mock: tarda un tiempo configurable (usa tiempos pequeños en tests, p. ej. 50 ms)
+- [ ] Poner `StartToCloseTimeout` menor que el tiempo del mock y ver el error de timeout
+- [ ] Poner `ScheduleToCloseTimeout` y ver cómo limita el total contando reintentos
+- [ ] Anotar en `notas.md`: qué valor elegiste para cada uno y **por qué**
+
+🧪 Test
+- [ ] Negativo: activity más lenta que `StartToCloseTimeout` termina con error de timeout
+- [ ] Frontera: activity apenas más rápida que el timeout funciona
+- [ ] Destructivo: timeouts + reintentos: cuántos intentos caben dentro de `ScheduleToCloseTimeout`
+
+🏁 Listo cuando: sabes explicar `StartToClose`, `ScheduleToClose` y `ScheduleToStart` con un ejemplo cotidiano.
+
+### Paso 3.7: casos destructivos de la activity
+
+🎯 Ver qué pasa cuando la activity se comporta muy mal.
+
+- [ ] Un clasificador que hace `panic`: ¿Temporal lo reintenta? Observa y anota el resultado
+- [ ] Contexto cancelado antes de llamar: la activity debe respetarlo y salir
+- [ ] Respuesta rara del clasificador (severidad inválida): decide si la activity la rechaza
+
+🧪 Test
+- [ ] Destructivo: panic dentro de la activity
+- [ ] Destructivo: contexto cancelado
+- [ ] Destructivo: severidad inventada devuelta por el clasificador
+
+🏁 Listo cuando: ningún comportamiento raro te sorprende y está anotado en `notas.md`.
+
+### Paso 3.8: idempotencia
+
+🎯 Una activity puede ejecutarse dos veces y no debe causar daño.
+📚 Idempotencia, por qué Temporal puede repetir una activity (reintento, worker caído justo antes de confirmar).
+
+- [ ] Escribir en `notas.md` con tus palabras qué significa idempotente y por qué `ClassifyCase` lo es
+- [ ] Pensar un ejemplo de activity que NO lo sea (p. ej. "enviar un correo") y cómo se haría idempotente (llave de idempotencia; lo verás en la fase 7)
+
+🧪 Test
+- [ ] Llamar a `ClassifyCase` dos veces con el mismo caso da el mismo resultado
+
+🏁 Listo cuando: puedes dar un ejemplo de activity idempotente y otro que no lo sea.
+
+### Paso 3.9 (opcional, avanzado): heartbeat
+
+🎯 Activities largas que avisan "sigo viva".
+📚 `activity.RecordHeartbeat`, `HeartbeatTimeout`, reanudar desde el último latido.
+
+- [ ] Una activity "procesar adjunto grande" que simula trabajo por partes y emite un latido en cada parte
+- [ ] Configurar `HeartbeatTimeout` y comprobar que sin latidos la activity se considera muerta
+- [ ] Opcional: que al reintentarse retome desde el último latido guardado
+
+🧪 Test
+- [ ] Con `TestActivityEnvironment`, escucha los latidos (`SetOnActivityHeartbeatListener`) y verifica que se emiten
+- [ ] Negativo: activity que deja de emitir latidos falla por `HeartbeatTimeout`
+
+🏁 Listo cuando: puedes explicar cuándo hace falta un heartbeat y cuándo no.
+
+### Paso 3.10: verlo en la UI
+
+🎯 Ver con tus ojos lo que probaste en los tests.
+
+- [ ] Levantar `make dev` y `make worker` con el modo flaky
+- [ ] Iniciar `ClassifyCaseWorkflow` y abrir el workflow en la UI (`localhost:8080`)
+- [ ] Anotar en `notas.md`: cuántos intentos viste, cuánto esperó entre cada uno y cómo se ve un error no reintentable
+
+🏁 Listo cuando: lo que ves en la UI coincide con lo que predecían tus tests.
+
+---
+
+🏁 **Salida de la fase 3:** `go test -race -cover ./...` en verde, cada paso anotado en `notas.md`, y sabes explicar la diferencia entre `StartToClose`, `ScheduleToClose` y `ScheduleToStart`.
 
 ---
 
